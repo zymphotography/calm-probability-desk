@@ -10,6 +10,7 @@ tagged mf1.<commit8>.<n>.
 """
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -57,10 +58,16 @@ def http_json(url, method="GET", body=None, key=None):
     last = None
     for attempt in range(4):
         try:
-            req = urllib.request.Request(url, data=data, headers=headers, method=method)
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                raw = resp.read().decode()
-                return json.loads(raw) if raw else {}
+            # curl reads the venue's chunked responses reliably where
+            # urllib intermittently truncates them; the key travels via
+            # stdin config, never argv.
+            cfg = "".join('header = "%s: %s"\n' % kv for kv in headers.items())
+            cmd = ["curl", "-sS", "--max-time", "25", "-K", "-", "-X", method]
+            if data:
+                cmd += ["--data-binary", data.decode()]
+            cmd.append(url)
+            raw = subprocess.check_output(cmd, input=cfg.encode(), timeout=35).decode()
+            return json.loads(raw) if raw else {}
         except Exception as err:  # noqa: BLE001 - retry transient venue/network errors
             last = err
             time.sleep(1.5 * (attempt + 1))
