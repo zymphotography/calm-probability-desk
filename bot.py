@@ -210,8 +210,9 @@ def cycle(state):
             sym, c["price"], limit, c["end"], c["liquidity"], want, c["question"][:70]))
         try:
             order = send_order(state, sym, "buy", qty, limit_price=limit)
-            filled = float(order.get("filled_qty") or 0)
-            budget -= filled * limit
+            # Fills land after a venue delay and open limit orders may fill
+            # later, so reserve the full intended notional against the cap.
+            budget -= want
             state.setdefault("entries", {})[sym] = {"limit": limit, "end": c["end"]}
             save_state(state)
         except Exception as err:  # noqa: BLE001 - one refused name must not stop the book
